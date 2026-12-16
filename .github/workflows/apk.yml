@@ -28,12 +28,17 @@ jobs:
           mkdir -p android/app/src/main/assets
           cp Druckhelfer.html android/app/src/main/assets/index.html
 
+      - name: Signierschlüssel bereitstellen
+        run: echo "${{ secrets.KEYSTORE_B64 }}" | base64 -d > android/app/release.jks
+
       - name: APK bauen
         working-directory: android
-        run: gradle assembleDebug --no-daemon --stacktrace
+        env:
+          KS_PASS: ${{ secrets.KS_PASS }}
+        run: gradle assembleRelease --no-daemon --stacktrace
 
       - name: APK umbenennen
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk Druckhelfer.apk
+        run: cp android/app/build/outputs/apk/release/app-release.apk Druckhelfer.apk
 
       - name: Als Release veröffentlichen
         uses: softprops/action-gh-release@v2

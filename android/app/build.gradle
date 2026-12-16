@@ -16,6 +16,22 @@ android {
         versionName "1.${runNo}"
     }
 
+    signingConfigs {
+        release {
+            storeFile file('release.jks')
+            storePassword System.getenv('KS_PASS')
+            keyAlias 'druckhelfer'
+            keyPassword System.getenv('KS_PASS')
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
