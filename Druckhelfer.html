@@ -245,7 +245,7 @@ main{padding:6px 24px 48px}
     <label class="sw"><input type="checkbox" id="gCut" data-b="cut"><span>Schnittlinien</span></label>
     <label class="sw"><input type="checkbox" id="gBw" data-b="bw"><span>Schwarzweiß</span></label>
   </section>
-  <p class="note">„Drucken“ öffnet die Druckvorschau von Android: dort Drucker, Kopien und Seiten wählen, oder „Als PDF speichern“. Tipp: Im Browser-Menü „Zum Startbildschirm hinzufügen“, dann startet der Druckhelfer wie eine App.</p>
+  <p class="note" id="howto">„Drucken“ öffnet die Druckvorschau von Android: dort Drucker, Kopien und Seiten wählen, oder „Als PDF speichern“. Tipp: Im Browser-Menü „Zum Startbildschirm hinzufügen“, dann startet der Druckhelfer wie eine App.</p>
 </main>
 </div>
 
@@ -612,6 +612,7 @@ function buildPdf(pages){
   return new Blob(parts,{type:'application/pdf'});
 }
 const hasC=!!(window.claude&&window.claude.use);let DL;
+const AND=window.AndroidBridge||null;
 if(hasC)window.claude.use('downloads').then(d=>{DL=d}).catch(()=>{DL=null});
 async function savePdf(blob,name){
   if(!hasC){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);msg('PDF wird heruntergeladen. Öffnen und über ⋮ → Drucken drucken.');return}
@@ -637,12 +638,14 @@ async function printSheets(){
 $('go').onclick=async()=>{
   const b=$('go');b.disabled=true;
   try{layoutAll();if(S.mode==='bild'&&!imgs.length){msg('Erst ein Bild hinzufügen.');return}
-    if(!hasC&&typeof window.print==='function'){await printSheets();return}
+    if(!AND&&!hasC&&typeof window.print==='function'){await printSheets();return}
     const k=10,pages=[];
     for(let i=0;i<NS;i++){msg(`Blatt ${i+1} von ${NS} wird erstellt …`);await new Promise(r=>setTimeout(r,20));
       const c=mk(Math.round(G.W*k),Math.round(G.H*k));drawSheet(c.getContext('2d'),k,i,false);
       const bl=await new Promise(r=>c.toBlob(r,'image/jpeg',.92));pages.push({w:G.W,h:G.H,pw:c.width,ph:c.height,d:new Uint8Array(await bl.arrayBuffer())});c.width=c.height=1}
     const d=new Date(),p=n=>String(n).padStart(2,'0');
+    if(AND){const pdf=buildPdf(pages),b64=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]);fr.onerror=rej;fr.readAsDataURL(pdf)});
+      $('msg').hidden=true;AND.printPdf(b64,'Druckhelfer',G.W,G.H,pages.length);return}
     await savePdf(buildPdf(pages),`druck-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.pdf`);
   }catch(e){msg('Fehler beim Drucken: '+(e&&e.message||e))}finally{b.disabled=false}
 };
@@ -655,6 +658,18 @@ function sample(){const W=1500,H=1000,c=mk(W,H),x=c.getContext('2d');
   hill('#8a6fa8',560,70,3);hill('#5d5a8f',640,60,2.2);
   g=x.createLinearGradient(0,700,0,H);g.addColorStop(0,'#3b7fb0');g.addColorStop(1,'#1d4870');x.fillStyle=g;x.fillRect(0,720,W,H-720);
   hill('#2c4a3a',820,40,1.4);return c}
+
+/* App: Teilen aus anderen Apps, Zurück-Taste */
+window.appBack=()=>{if(cr){closeCrop();return true}return false};
+window.receiveShared=async d=>{
+  try{
+    if(d.type==='text'){lastText={title:S.t.title,body:S.t.body};S.mode='text';S.t.title=d.title||'';S.t.body=d.text||'';changed();msg('Geteilter Text eingefügt.',()=>{Object.assign(S.t,lastText);changed()});return}
+    if(d.type==='images'){msg('Bilder werden geladen …');for(let i=imgs.length-1;i>=0;i--)if(imgs[i].sample)imgs.splice(i,1);
+      for(const u of d.items){const im=new Image();im.src=u;await im.decode();const s=Math.min(1,2400/Math.max(im.naturalWidth,im.naturalHeight)),c=mk(Math.round(im.naturalWidth*s),Math.round(im.naturalHeight*s));c.getContext('2d').drawImage(im,0,0,c.width,c.height);imgs.push(newItem(c,'Geteilt'))}
+      sel=Math.max(0,imgs.length-1);S.mode='bild';renderThumbs();changed();msg(`${d.items.length} ${d.items.length===1?'Bild':'Bilder'} übernommen.`)}
+  }catch(e){msg('Teilen hat nicht geklappt.')}
+};
+if(AND){const n=$('howto');if(n)n.textContent='„Drucken“ öffnet die Druckvorschau von Android: Drucker, Kopien und Seiten wählen oder als PDF speichern. Tipp: In anderen Apps Text oder Bilder über „Teilen“ → Druckhelfer direkt hierher schicken.'}
 
 /* Start */
 if(S.t.schild===undefined)S.t.schild=false;
